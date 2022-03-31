@@ -1,0 +1,161 @@
+package cmdb
+
+import (
+	"context"
+	"github.com/github/orchestrator/go/config"
+	"github.com/patrickmn/go-cache"
+	"github.com/shurcooL/graphql"
+	cmdbng "gitlab.wgdp.io/cmdb/go-cmdbng"
+	"log"
+	"strings"
+	"time"
+)
+
+type CMDBApi struct {
+	cmdbCache   *cache.Cache
+	cmdbCli     *cmdbng.Client
+	rbacEnabled bool
+}
+
+/**
+  Connect to CMDB or die
+*/
+func NewCMDB() *CMDBApi {
+	ret := &CMDBApi{cmdbCache: cache.New(cache.NoExpiration, cache.DefaultExpiration), rbacEnabled: false}
+	ret.updateCache()
+	go func() {
+		t := time.Tick(50 * time.Minute)
+		for range t {
+			ret.updateCache()
+		}
+	}()
+	return ret
+}
+
+func (c *CMDBApi) updateCache() {
+	log.Println("UpdateCache tick")
+	c.login()
+	if c.rbacEnabled {
+		query := struct {
+			OwnerMember []struct {
+				Owner struct {
+					Name graphql.String
+				}
+				Employee struct {
+					Login graphql.String
+				}
+			} `graphql:"owner_member"`
+		}{}
+		if e := c.cmdbCli.Request(&query, nil); e == nil {
+			vm := make(map[string][]string)
+			for _, om := range query.OwnerMember {
+				if om.Owner.Name == "" || om.Employee.Login == "" {
+					continue
+				}
+				if _, ok := vm[string(om.Employee.Login)]; ok {
+					vm[string(om.Employee.Login)] = append(vm[string(om.Employee.Login)], string(om.Owner.Name))
+				} else {
+					vm[string(om.Employee.Login)] = []string{string(om.Owner.Name)}
+				}
+			}
+			// go cache +1 h
+			for k, v := range vm {
+				k = keyUsername(k)
+				c.cmdbCache.Set(k, v, time.Hour)
+			}
+		} else {
+			log.Println("query1 error: ", e.Error())
+		}
+	}
+	if c.rbacEnabled {
+		query := struct {
+			Server []struct {
+				Hostname graphql.String
+				Owner    struct {
+					Name graphql.String
+				}
+				Responsible struct {
+					Name graphql.String
+				}
+			}
+		}{}
+		if e := c.cmdbCli.Request(&query, nil); e == nil {
+			for _, s := range query.Server {
+				if s.Hostname == "" || s.Owner.Name == "" || s.Responsible.Name == "" {
+					continue
+				}
+				c.cmdbCache.Set(keyHostname(string(s.Hostname)),
+					[]string{string(s.Owner.Name), string(s.Responsible.Name)}, time.Hour)
+
+			}
+		} else {
+			log.Println("query2 error: ", e.Error())
+		}
+	}
+
+}
+
+func (c *CMDBApi) login() {
+	cli := cmdbng.NewClient(context.Background())
+	cli.SetUsername(config.Config.CMDBConfig["Username"])
+	cli.SetPassword(config.Config.CMDBConfig["Password"])
+	cli.SetClientID(config.Config.CMDBConfig["ClientID"])
+	cli.SetResource(config.Config.CMDBConfig["Resource"])
+	cli.SetAddress(config.Config.CMDBConfig["Address"])
+	if e := cli.Connect(); e != nil {
+		log.Println("CMDBNG integration failed; RBAC disabled", e.Error())
+		c.rbacEnabled = false
+		c.cmdbCli = nil
+	} else {
+		c.rbacEnabled = true
+		c.cmdbCli = cli
+	}
+}
+
+func (c *CMDBApi) GetGroupsByUser(username string) []string {
+	username = keyUsername(username)
+	if data, ok := c.cmdbCache.Get(username); ok && data != nil {
+		return data.([]string)
+	}
+	// update cache if necessary
+
+	return []string{}
+}
+
+func (c *CMDBApi) GetGroupsByHosts(hostname string) []string {
+	hostname = keyHostname(hostname)
+	if data, ok := c.cmdbCache.Get(hostname); ok && data != nil {
+		return data.([]string)
+	}
+	return []string{}
+}
+
+func (c *CMDBApi) HasAccess(username, hostname string) bool {
+	u := c.GetGroupsByUser(username)
+	h := c.GetGroupsByHosts(hostname)
+	for _, gr1 := range h {
+		for _, gr2 := range u {
+			if gr1 == gr2 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func keyUsername(username string) string {
+	username = strings.ToLower(username)
+	if idx := strings.IndexByte(username, '@'); idx > 0 {
+		username = username[:idx]
+	}
+	return strings.Join([]string{"user", username}, "_")
+
+}
+
+func keyHostname(hostname string) string {
+	hostname = strings.ToLower(hostname)
+	if idx := strings.IndexByte(hostname, '.'); idx > 0 {
+		hostname = hostname[:idx]
+	}
+	return strings.Join([]string{"host", hostname}, "_")
+}

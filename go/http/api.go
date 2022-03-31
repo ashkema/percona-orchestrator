@@ -164,13 +164,17 @@ func setupMessagePrefix() {
 
 type HttpAPI struct {
 	URLPrefix string
+	CMDBApi   *cmdb.CMDBApi
 }
 
-var API HttpAPI = HttpAPI{}
+var API HttpAPI = HttpAPI{CMDBApi: cmdb.NewCMDB()}
 var discoveryMetrics = collection.CreateOrReturnCollection("DISCOVERY_METRICS")
 var queryMetrics = collection.CreateOrReturnCollection("BACKEND_WRITES")
 var writeBufferMetrics = collection.CreateOrReturnCollection("WRITE_BUFFER")
 
+func (this *HttpAPI) filterClusters() {
+
+}
 func (this *HttpAPI) getInstanceKeyInternal(host string, port string, resolve bool) (inst.InstanceKey, error) {
 	var instanceKey *inst.InstanceKey
 	var err error
@@ -1882,13 +1886,20 @@ func (this *HttpAPI) SetClusterAliasManualOverride(params martini.Params, r rend
 // Clusters provides list of known clusters
 func (this *HttpAPI) Clusters(params martini.Params, r render.Render, req *http.Request) {
 	clusterNames, err := inst.ReadClusters()
-
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
+	// filter cluster names
+	user := getProxyIDUser(req)
+	newData := make([]string, 0)
+	for _, v := range clusterNames {
+		if this.CMDBApi.HasAccess(user, v) {
+			newData = append(newData, v)
+		}
+	}
 
-	r.JSON(http.StatusOK, clusterNames)
+	r.JSON(http.StatusOK, newData)
 }
 
 // ClustersInfo provides list of known clusters, along with some added metadata per cluster

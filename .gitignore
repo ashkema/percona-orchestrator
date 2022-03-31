@@ -22,3 +22,5 @@ main
 .vendor/go19
 /bin
 /build
+.idea/
+build/

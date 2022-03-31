@@ -1,0 +1,37 @@
+# -*- mode: gitlab-ci; -*-
+image: docker:18.09.9
+
+services:
+  - docker:18.09.9-dind
+
+stages:
+  - build-docs
+
+pages:
+  stage: build-docs
+  image: golang:1.15
+  tags:
+    - docker
+  script:
+    # Configure SSH
+    - mkdir ~/.ssh
+    - eval $(ssh-agent -s)
+    - echo "${SSH_PRIVATE_KEY}" > ~/.ssh/id_rsa
+    - chmod 4000 ~/.ssh/id_rsa
+    - chmod 700 ~/.ssh
+    - echo "StrictHostKeyChecking=no" >> ~/.ssh/config
+    - echo "${SSH_PRIVATE_KEY}" | tr -d '\r' | ssh-add - > /dev/null
+    # Configure git
+    - git config --global url."git@gitlab.wgdp.io:".insteadOf "https://gitlab.wgdp.io/"
+    # Configure Go
+    - export GOPRIVATE="gitlab.wgdp.io/*"
+    # Install godoge
+    - go install go101.org/golds/godoge
+    # Generate docs
+    - godoge -gen -dir ./out ./...
+    - mkdir public
+    - cp -r ./out/generated-*/* ./public
+  artifacts:
+    paths:
+      - public
+  when: always

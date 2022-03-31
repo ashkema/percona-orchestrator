@@ -37,6 +37,13 @@ func getProxyAuthUser(req *http.Request) string {
 	return ""
 }
 
+func getProxyIDUser(req *http.Request) string {
+	for _, user := range req.Header[config.Config.AuthIDHeader] {
+		return user
+	}
+	return ""
+}
+
 // isAuthorizedForAction checks req to see whether authenticated user has write-privileges.
 // This depends on configured authentication method.
 func isAuthorizedForAction(req *http.Request, user auth.User) bool {
