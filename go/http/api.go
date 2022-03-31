@@ -172,9 +172,6 @@ var discoveryMetrics = collection.CreateOrReturnCollection("DISCOVERY_METRICS")
 var queryMetrics = collection.CreateOrReturnCollection("BACKEND_WRITES")
 var writeBufferMetrics = collection.CreateOrReturnCollection("WRITE_BUFFER")
 
-func (this *HttpAPI) filterClusters() {
-
-}
 func (this *HttpAPI) getInstanceKeyInternal(host string, port string, resolve bool) (inst.InstanceKey, error) {
 	var instanceKey *inst.InstanceKey
 	var err error
@@ -1774,7 +1771,10 @@ func (this *HttpAPI) Cluster(params martini.Params, r render.Render, req *http.R
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-
+	if !this.isClusterVisible(req, clusterName) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	instances, err := inst.ReadClusterInstances(clusterName)
 
 	if err != nil {
@@ -1792,7 +1792,10 @@ func (this *HttpAPI) ClusterByAlias(params martini.Params, r render.Render, req 
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-
+	if !this.isClusterVisible(req, clusterName) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	params["clusterName"] = clusterName
 	this.Cluster(params, r, req)
 }
@@ -1805,6 +1808,10 @@ func (this *HttpAPI) ClusterByInstance(params martini.Params, r render.Render, r
 		return
 	}
 	instance, found, err := inst.ReadInstance(&instanceKey)
+	if !this.isClusterVisible(req, instance.ClusterName) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	if (!found) || (err != nil) {
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("Cannot read instance: %+v", instanceKey)})
 		return
@@ -1819,6 +1826,10 @@ func (this *HttpAPI) ClusterInfo(params martini.Params, r render.Render, req *ht
 	clusterName, err := figureClusterName(getClusterHint(params))
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
+		return
+	}
+	if !this.isClusterVisible(req, clusterName) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 	clusterInfo, err := inst.ReadClusterInfo(clusterName)
@@ -1890,16 +1901,8 @@ func (this *HttpAPI) Clusters(params martini.Params, r render.Render, req *http.
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-	// filter cluster names
-	user := getProxyIDUser(req)
-	newData := make([]string, 0)
-	for _, v := range clusterNames {
-		if this.CMDBApi.HasAccess(user, v) {
-			newData = append(newData, v)
-		}
-	}
 
-	r.JSON(http.StatusOK, newData)
+	r.JSON(http.StatusOK, this.filterData(req, clusterNames))
 }
 
 // ClustersInfo provides list of known clusters, along with some added metadata per cluster
@@ -1911,7 +1914,7 @@ func (this *HttpAPI) ClustersInfo(params martini.Params, r render.Render, req *h
 		return
 	}
 
-	r.JSON(http.StatusOK, clustersInfo)
+	r.JSON(http.StatusOK, this.filterData(req, clustersInfo))
 }
 
 // Tags lists existing tags for a given instance
