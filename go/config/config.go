@@ -475,6 +475,13 @@ func newConfiguration() *Configuration {
 		ReasonableLockedSemiSyncMasterSeconds:      0,
 		PrependMessagesWithOrcIdentity:             "",
 		CustomOrcIdentity:                          "",
+		CMDBConfig: map[string]string{
+			"Username": "",
+			"Password": "",
+			"ClientID": "e7e2e238-a999-46ad-b39a-dfde350aaf9e",
+			"Resource": "cmdb.wgprod.net",
+			"Address":  "https://cmdb.wgprod.net/v1/graphql",
+		},
 	}
 }
 
