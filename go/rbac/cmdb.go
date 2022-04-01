@@ -1,4 +1,4 @@
-package cmdb
+package rbac
 
 import (
 	"context"
@@ -7,11 +7,12 @@ import (
 	"github.com/shurcooL/graphql"
 	cmdbng "gitlab.wgdp.io/cmdb/go-cmdbng"
 	"log"
+	"net/http"
 	"strings"
 	"time"
 )
 
-type CMDBApi struct {
+type RBACApi struct {
 	cmdbCache   *cache.Cache
 	cmdbCli     *cmdbng.Client
 	rbacEnabled bool
@@ -20,8 +21,9 @@ type CMDBApi struct {
 /**
   Connect to CMDB or die
 */
-func NewCMDB() *CMDBApi {
-	ret := &CMDBApi{cmdbCache: cache.New(cache.NoExpiration, cache.DefaultExpiration), rbacEnabled: false}
+
+func NewRBAC() *RBACApi {
+	ret := &RBACApi{cmdbCache: cache.New(cache.NoExpiration, cache.DefaultExpiration), rbacEnabled: false}
 	ret.updateCache()
 	go func() {
 		t := time.Tick(50 * time.Minute)
@@ -32,7 +34,7 @@ func NewCMDB() *CMDBApi {
 	return ret
 }
 
-func (c *CMDBApi) updateCache() {
+func (c *RBACApi) updateCache() {
 	log.Println("UpdateCache tick")
 	c.login()
 	if c.rbacEnabled {
@@ -95,13 +97,13 @@ func (c *CMDBApi) updateCache() {
 
 }
 
-func (c *CMDBApi) login() {
+func (c *RBACApi) login() {
 	cli := cmdbng.NewClient(context.Background())
-	cli.SetUsername(config.Config.CMDBConfig["Username"])
-	cli.SetPassword(config.Config.CMDBConfig["Password"])
-	cli.SetClientID(config.Config.CMDBConfig["ClientID"])
-	cli.SetResource(config.Config.CMDBConfig["Resource"])
-	cli.SetAddress(config.Config.CMDBConfig["Address"])
+	cli.SetUsername(config.Config.RBACCMDBConfig["Username"])
+	cli.SetPassword(config.Config.RBACCMDBConfig["Password"])
+	cli.SetClientID(config.Config.RBACCMDBConfig["ClientID"])
+	cli.SetResource(config.Config.RBACCMDBConfig["Resource"])
+	cli.SetAddress(config.Config.RBACCMDBConfig["Address"])
 	if e := cli.Connect(); e != nil {
 		log.Println("CMDBNG integration failed; RBAC disabled", e.Error())
 		c.rbacEnabled = false
@@ -112,7 +114,7 @@ func (c *CMDBApi) login() {
 	}
 }
 
-func (c *CMDBApi) GetGroupsByUser(username string) []string {
+func (c *RBACApi) GetGroupsByUser(username string) []string {
 	username = keyUsername(username)
 	if data, ok := c.cmdbCache.Get(username); ok && data != nil {
 		return data.([]string)
@@ -122,7 +124,7 @@ func (c *CMDBApi) GetGroupsByUser(username string) []string {
 	return []string{}
 }
 
-func (c *CMDBApi) GetGroupsByHosts(hostname string) []string {
+func (c *RBACApi) GetGroupsByHosts(hostname string) []string {
 	hostname = keyHostname(hostname)
 	if data, ok := c.cmdbCache.Get(hostname); ok && data != nil {
 		return data.([]string)
@@ -130,7 +132,7 @@ func (c *CMDBApi) GetGroupsByHosts(hostname string) []string {
 	return []string{}
 }
 
-func (c *CMDBApi) HasAccess(username, hostname string) bool {
+func (c *RBACApi) HasAccess(username, hostname string) bool {
 	u := c.GetGroupsByUser(username)
 	h := c.GetGroupsByHosts(hostname)
 	for _, gr1 := range h {
@@ -158,4 +160,22 @@ func keyHostname(hostname string) string {
 		hostname = hostname[:idx]
 	}
 	return strings.Join([]string{"host", hostname}, "_")
+}
+
+func (c *RBACApi) getUserGroupsByRequest(req *http.Request) []string {
+	for _, user := range req.Header[config.Config.RBACAuthHeader] {
+		return c.GetGroupsByUser(user)
+	}
+	return []string{}
+}
+
+func (c *RBACApi) canViewAny(req *http.Request) bool {
+	for _, g := range config.Config.RBACRWGroups {
+		for _, g1 := range c.getUserGroupsByRequest(req) {
+			if g == g1 {
+				return true
+			}
+		}
+	}
+	return false
 }

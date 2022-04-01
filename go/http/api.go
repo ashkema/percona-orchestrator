@@ -43,6 +43,7 @@ import (
 	"github.com/openark/orchestrator/go/metrics/query"
 	"github.com/openark/orchestrator/go/process"
 	orcraft "github.com/openark/orchestrator/go/raft"
+	"github.com/openark/orchestrator/go/rbac"
 )
 
 // APIResponseCode is an OK/ERROR response code
@@ -164,10 +165,10 @@ func setupMessagePrefix() {
 
 type HttpAPI struct {
 	URLPrefix string
-	CMDBApi   *cmdb.CMDBApi
+	rbac      *rbac.RBACApi
 }
 
-var API HttpAPI = HttpAPI{CMDBApi: cmdb.NewCMDB()}
+var API = HttpAPI{rbac: rbac.NewRBAC()}
 var discoveryMetrics = collection.CreateOrReturnCollection("DISCOVERY_METRICS")
 var queryMetrics = collection.CreateOrReturnCollection("BACKEND_WRITES")
 var writeBufferMetrics = collection.CreateOrReturnCollection("WRITE_BUFFER")
@@ -227,6 +228,10 @@ func (this *HttpAPI) InstanceReplicas(params martini.Params, r render.Render, re
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	replicas, err := inst.ReadReplicaInstances(&instanceKey)
 
 	if err != nil {
@@ -242,6 +247,10 @@ func (this *HttpAPI) Instance(params martini.Params, r render.Render, req *http.
 
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 	instance, found, err := inst.ReadInstance(&instanceKey)
@@ -265,6 +274,10 @@ func (this *HttpAPI) AsyncDiscover(params martini.Params, r render.Render, req *
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	go this.Discover(params, r, req, user)
 
 	Respond(r, &APIResponse{Code: OK, Message: fmt.Sprintf("Asynchronous discovery initiated for Instance: %+v", instanceKey)})
@@ -279,6 +292,10 @@ func (this *HttpAPI) Discover(params martini.Params, r render.Render, req *http.
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 	instance, err := inst.ReadTopologyInstance(&instanceKey)
@@ -312,6 +329,10 @@ func (this *HttpAPI) Refresh(params martini.Params, r render.Render, req *http.R
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 
 	_, err = inst.RefreshTopologyInstance(&instanceKey)
 	if err != nil {
@@ -331,6 +352,10 @@ func (this *HttpAPI) Forget(params martini.Params, r render.Render, req *http.Re
 	instanceKey, err := this.getNoResolveInstanceKey(params["host"], params["port"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 
@@ -357,6 +382,10 @@ func (this *HttpAPI) ForgetCluster(params martini.Params, r render.Render, req *
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, clusterName) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 
 	if orcraft.IsRaftEnabled() {
 		orcraft.PublishCommand("forget-cluster", clusterName)
@@ -372,6 +401,10 @@ func (this *HttpAPI) Resolve(params martini.Params, r render.Render, req *http.R
 
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 
@@ -395,6 +428,10 @@ func (this *HttpAPI) BeginMaintenance(params martini.Params, r render.Render, re
 
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 	key, err := inst.BeginBoundedMaintenance(&instanceKey, params["owner"], params["reason"], 0, true)
@@ -438,6 +475,10 @@ func (this *HttpAPI) EndMaintenanceByInstanceKey(params martini.Params, r render
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	_, err = inst.EndMaintenanceByInstanceKey(&instanceKey)
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
@@ -452,6 +493,10 @@ func (this *HttpAPI) InMaintenance(params martini.Params, r render.Render, req *
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 	inMaintenance, err := inst.InMaintenance(&instanceKey)
@@ -488,6 +533,10 @@ func (this *HttpAPI) BeginDowntime(params martini.Params, r render.Render, req *
 
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 
@@ -810,6 +859,10 @@ func (this *HttpAPI) ErrantGTIDInjectEmpty(params martini.Params, r render.Rende
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	instance, clusterMaster, countInjectedTransactions, err := inst.ErrantGTIDInjectEmpty(&instanceKey)
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
@@ -828,6 +881,10 @@ func (this *HttpAPI) MoveBelow(params martini.Params, r render.Render, req *http
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 	siblingKey, err := this.getInstanceKey(params["siblingHost"], params["siblingPort"])
@@ -856,6 +913,10 @@ func (this *HttpAPI) MoveBelowGTID(params martini.Params, r render.Render, req *
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	belowKey, err := this.getInstanceKey(params["belowHost"], params["belowPort"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
@@ -880,6 +941,10 @@ func (this *HttpAPI) MoveReplicasGTID(params martini.Params, r render.Render, re
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 	belowKey, err := this.getInstanceKey(params["belowHost"], params["belowPort"])
@@ -908,6 +973,10 @@ func (this *HttpAPI) TakeSiblings(params martini.Params, r render.Render, req *h
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 
 	instance, count, err := inst.TakeSiblings(&instanceKey)
 	if err != nil {
@@ -927,6 +996,10 @@ func (this *HttpAPI) TakeMaster(params martini.Params, r render.Render, req *htt
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 
@@ -949,6 +1022,10 @@ func (this *HttpAPI) RelocateBelow(params martini.Params, r render.Render, req *
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 	belowKey, err := this.getInstanceKey(params["belowHost"], params["belowPort"])
@@ -1003,6 +1080,10 @@ func (this *HttpAPI) MoveEquivalent(params martini.Params, r render.Render, req 
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	belowKey, err := this.getInstanceKey(params["belowHost"], params["belowPort"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
@@ -1027,6 +1108,10 @@ func (this *HttpAPI) LastPseudoGTID(params martini.Params, r render.Render, req 
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 
@@ -1064,6 +1149,10 @@ func (this *HttpAPI) MatchBelow(params martini.Params, r render.Render, req *htt
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 	belowKey, err := this.getInstanceKey(params["belowHost"], params["belowPort"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
@@ -1090,6 +1179,10 @@ func (this *HttpAPI) MatchUp(params martini.Params, r render.Render, req *http.R
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 
 	instance, matchedCoordinates, err := inst.MatchUp(&instanceKey, true)
 	if err != nil {
@@ -1109,6 +1202,10 @@ func (this *HttpAPI) MultiMatchReplicas(params martini.Params, r render.Render, 
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: err.Error()})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, instanceKey.Hostname) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 	belowKey, err := this.getInstanceKey(params["belowHost"], params["belowPort"])
@@ -1771,7 +1868,7 @@ func (this *HttpAPI) Cluster(params martini.Params, r render.Render, req *http.R
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-	if !this.isClusterVisible(req, clusterName) {
+	if !this.rbac.IsClusterVisible(req, clusterName) {
 		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
@@ -1792,7 +1889,7 @@ func (this *HttpAPI) ClusterByAlias(params martini.Params, r render.Render, req 
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-	if !this.isClusterVisible(req, clusterName) {
+	if !this.rbac.IsClusterVisible(req, clusterName) {
 		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
@@ -1808,7 +1905,7 @@ func (this *HttpAPI) ClusterByInstance(params martini.Params, r render.Render, r
 		return
 	}
 	instance, found, err := inst.ReadInstance(&instanceKey)
-	if !this.isClusterVisible(req, instance.ClusterName) {
+	if !this.rbac.IsClusterVisible(req, instance.ClusterName) {
 		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
@@ -1828,7 +1925,7 @@ func (this *HttpAPI) ClusterInfo(params martini.Params, r render.Render, req *ht
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-	if !this.isClusterVisible(req, clusterName) {
+	if !this.rbac.IsClusterVisible(req, clusterName) {
 		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
@@ -1849,6 +1946,10 @@ func (this *HttpAPI) ClusterInfoByAlias(params martini.Params, r render.Render, 
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
+	if !this.rbac.IsClusterVisible(req, clusterName) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 
 	params["clusterName"] = clusterName
 	this.ClusterInfo(params, r, req)
@@ -1859,6 +1960,10 @@ func (this *HttpAPI) ClusterOSCReplicas(params martini.Params, r render.Render, 
 	clusterName, err := figureClusterName(getClusterHint(params))
 	if err != nil {
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
+		return
+	}
+	if !this.rbac.IsClusterVisible(req, clusterName) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
 		return
 	}
 
@@ -1879,6 +1984,10 @@ func (this *HttpAPI) SetClusterAliasManualOverride(params martini.Params, r rend
 	}
 	clusterName := params["clusterName"]
 	alias := req.URL.Query().Get("alias")
+	if !this.rbac.IsClusterVisible(req, clusterName) {
+		Respond(r, &APIResponse{Code: ERROR, Message: "Permission Denied"})
+		return
+	}
 
 	var err error
 	if orcraft.IsRaftEnabled() {
@@ -1902,7 +2011,7 @@ func (this *HttpAPI) Clusters(params martini.Params, r render.Render, req *http.
 		return
 	}
 
-	r.JSON(http.StatusOK, this.filterData(req, clusterNames))
+	r.JSON(http.StatusOK, this.rbac.FilterData(req, clusterNames))
 }
 
 // ClustersInfo provides list of known clusters, along with some added metadata per cluster
@@ -1914,7 +2023,7 @@ func (this *HttpAPI) ClustersInfo(params martini.Params, r render.Render, req *h
 		return
 	}
 
-	r.JSON(http.StatusOK, this.filterData(req, clustersInfo))
+	r.JSON(http.StatusOK, this.rbac.FilterData(req, clustersInfo))
 }
 
 // Tags lists existing tags for a given instance

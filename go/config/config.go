@@ -182,7 +182,6 @@ type Configuration struct {
 	HTTPAuthUser                               string            // Username for HTTP Basic authentication (blank disables authentication)
 	HTTPAuthPassword                           string            // Password for HTTP Basic authentication
 	AuthUserHeader                             string            // HTTP header indicating auth user, when AuthenticationMethod is "proxy"
-	AuthIDHeader                               string            // Second header for additional data
 	PowerAuthUsers                             []string          // On AuthenticationMethod == "proxy", list of users that can make changes. All others are read-only.
 	PowerAuthGroups                            []string          // list of unix groups the authenticated user must be a member of to make changes.
 	AccessTokenUseExpirySeconds                uint              // Time by which an issued token must be used
@@ -289,7 +288,9 @@ type Configuration struct {
 	ReasonableLockedSemiSyncMasterSeconds      uint              // Time to evaluate the LockedSemiSyncHypothesis before triggering the LockedSemiSync analysis; falls back to ReasonableReplicationLagSeconds if not set
 	PrependMessagesWithOrcIdentity             string            // use FQDN/hostname/custom to prefix error message returned to the client. Empty string (default)/none skips prefixing.
 	CustomOrcIdentity                          string            // use if PrependMessagesWithOrcIdentity is 'custom'
-	CMDBConfig                                 map[string]string
+	RBACCMDBConfig                             map[string]string
+	RBACAuthHeader                             string // Second header for additional data
+	RBACRWGroups                               []string
 }
 
 // ToJSONString will marshal this configuration as JSON
@@ -377,7 +378,6 @@ func newConfiguration() *Configuration {
 		HTTPAuthUser:                               "",
 		HTTPAuthPassword:                           "",
 		AuthUserHeader:                             "X-Forwarded-User",
-		AuthIDHeader:                               "X-Forwarded-User",
 		PowerAuthUsers:                             []string{"*"},
 		PowerAuthGroups:                            []string{},
 		AccessTokenUseExpirySeconds:                60,
@@ -475,13 +475,15 @@ func newConfiguration() *Configuration {
 		ReasonableLockedSemiSyncMasterSeconds:      0,
 		PrependMessagesWithOrcIdentity:             "",
 		CustomOrcIdentity:                          "",
-		CMDBConfig: map[string]string{
+		RBACAuthHeader:                             "X-Forwarded-User",
+		RBACCMDBConfig: map[string]string{
 			"Username": "",
 			"Password": "",
 			"ClientID": "e7e2e238-a999-46ad-b39a-dfde350aaf9e",
-			"Resource": "cmdb.wgprod.net",
-			"Address":  "https://cmdb.wgprod.net/v1/graphql",
+			"Resource": "rbac.wgprod.net",
+			"Address":  "https://rbac.wgprod.net/v1/graphql",
 		},
+		RBACRWGroups: []string{"dba"},
 	}
 }
 
