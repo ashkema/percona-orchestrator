@@ -23,4 +23,10 @@ main
 /bin
 /build
 .idea/
-build/
+*.deb
+*.pcap
+*.log
+.vendor/go19
+/bin
+/build
+.vscode/

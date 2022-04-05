@@ -1,6 +1,10 @@
 The MIT License (MIT)
 
+<<<<<<<< HEAD:vendor/github.com/mattn/go-sqlite3/LICENSE
 Copyright (c) 2014 Yasuhiro Matsumoto
+========
+Copyright (c) 2015 Microsoft Corporation
+>>>>>>>> adc6f716 (RBAC works on STG):vendor/github.com/Azure/go-ansiterm/LICENSE
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

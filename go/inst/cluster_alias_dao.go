@@ -200,7 +200,7 @@ func UpdateClusterAliases() error {
 	writeFunc := func() error {
 		var err error
 		if IsSQLite() {
-			// Sql lite backend
+			// SQLite backend
 			err = updateClusterAliasesUsingReplace()
 		} else {
 			// MySQL backend (Orchestrator supports only SQLite and MySQL backends)
@@ -216,6 +216,7 @@ func UpdateClusterAliases() error {
 	if err := ExecDBWriteFunc(writeFunc); err != nil {
 		return err
 	}
+
 	writeFunc = func() error {
 		// Handling the case where no cluster alias exists: we write a dummy alias in the form of the real cluster name.
 		_, err := db.ExecOrchestrator(`

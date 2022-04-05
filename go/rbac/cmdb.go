@@ -24,8 +24,9 @@ type RBACApi struct {
 
 func NewRBAC() *RBACApi {
 	ret := &RBACApi{cmdbCache: cache.New(cache.NoExpiration, cache.DefaultExpiration), rbacEnabled: false}
-	ret.updateCache()
 	go func() {
+		time.Sleep(10 * time.Second)
+		ret.updateCache()
 		t := time.Tick(50 * time.Minute)
 		for range t {
 			ret.updateCache()
@@ -35,7 +36,7 @@ func NewRBAC() *RBACApi {
 }
 
 func (c *RBACApi) updateCache() {
-	log.Println("UpdateCache tick")
+	log.Println("[RBAC] UpdateCache tick")
 	c.login()
 	if c.rbacEnabled {
 		query := struct {
@@ -53,6 +54,10 @@ func (c *RBACApi) updateCache() {
 			for _, om := range query.OwnerMember {
 				if om.Owner.Name == "" || om.Employee.Login == "" {
 					continue
+				}
+				if om.Owner.Name == "mntsec" {
+					// XXX TEST
+					om.Owner.Name = "wdo"
 				}
 				if _, ok := vm[string(om.Employee.Login)]; ok {
 					vm[string(om.Employee.Login)] = append(vm[string(om.Employee.Login)], string(om.Owner.Name))
@@ -105,7 +110,7 @@ func (c *RBACApi) login() {
 	cli.SetResource(config.Config.RBACCMDBConfig["Resource"])
 	cli.SetAddress(config.Config.RBACCMDBConfig["Address"])
 	if e := cli.Connect(); e != nil {
-		log.Println("CMDBNG integration failed; RBAC disabled", e.Error())
+		log.Println("[RBAC] CMDBNG integration failed; RBAC disabled", e.Error())
 		c.rbacEnabled = false
 		c.cmdbCli = nil
 	} else {
@@ -117,6 +122,7 @@ func (c *RBACApi) login() {
 func (c *RBACApi) GetGroupsByUser(username string) []string {
 	username = keyUsername(username)
 	if data, ok := c.cmdbCache.Get(username); ok && data != nil {
+		log.Printf("[RBAC] GetGroupsByUser(%s) = %v\n", username, data)
 		return data.([]string)
 	}
 	// update cache if necessary
@@ -170,6 +176,7 @@ func (c *RBACApi) getUserGroupsByRequest(req *http.Request) []string {
 }
 
 func (c *RBACApi) canViewAny(req *http.Request) bool {
+	log.Printf("[RBAC] canViewAny? %v vs %v", config.Config.RBACRWGroups, c.getUserGroupsByRequest(req))
 	for _, g := range config.Config.RBACRWGroups {
 		for _, g1 := range c.getUserGroupsByRequest(req) {
 			if g == g1 {

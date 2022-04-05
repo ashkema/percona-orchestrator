@@ -16,20 +16,33 @@ $(document).ready(function () {
 });
 
 function discover(hostname, port) {
-    showLoader();
-    var uri = "/api/discover/"+hostname+"/"+port;
-    $.get(appUrl(uri), function (operationResult) {
-        hideLoader();
-        if (operationResult.Code == "ERROR" || operationResult.Details == null) {
-            addAlert(operationResult.Message)
-        } else {
-        	var instance = operationResult.Details;
-            addInfo('Discovered <a href="' + appUrl('/web/search?s='+instance.Key.Hostname+":"+instance.Key.Port) + '" class="alert-link">'
-            		+instance.Key.Hostname+":"+instance.Key.Port+'</a>'
-            	);
-        }
-    }, "json").fail(function (operationResult) {
-        hideLoader();
-        addAlert(operationResult.responseJSON.Message)
-    });
+  showLoader();
+  var uri = "/api/discover/" + hostname + "/" + port;
+
+  $.get(appUrl(uri), function (operationResult) {
+    hideLoader();
+
+    if (!operationResult || operationResult.Code === "ERROR" || !operationResult.Details) {
+      addAlert(operationResult && operationResult.Message ? operationResult.Message : "Discover failed");
+      return;
+    }
+
+    var instance = operationResult.Details;
+    addInfo(
+      'Discovered <a href="' +
+        appUrl("/web/search?s=" + instance.Key.Hostname + ":" + instance.Key.Port) +
+        '" class="alert-link">' +
+        instance.Key.Hostname + ":" + instance.Key.Port +
+      "</a>"
+    );
+  }, "json").fail(function (xhr) {
+    hideLoader();
+
+    // xhr may not have responseJSON (network error, html error page, etc.)
+    var msg =
+      (xhr.responseJSON && (xhr.responseJSON.Message || xhr.responseJSON.message)) ||
+      xhr.responseText ||
+      "Request failed";
+    addAlert(msg);
+  });
 }
