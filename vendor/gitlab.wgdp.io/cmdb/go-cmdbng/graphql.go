@@ -2,10 +2,11 @@ package cmdbng
 
 import (
 	rawGraphql "github.com/machinebox/graphql"
+	"gitlab.wgdp.io/cmdb/go-graphql-client"
 )
 
 // RawRequest do a raw graphql request and stores result into dest variable
-func (c *Client) RawRequest(req string, dest interface{}, vars map[string]string) error {
+func (c *Client) RawRequest(req string, dest interface{}, vars map[string]interface{}) error {
 	request := rawGraphql.NewRequest(req)
 
 	// Set a user defined headers
@@ -58,4 +59,9 @@ func (c *Client) Mutate(query interface{}, vars map[string]interface{}) error {
 		return c.conn.client.Mutate(c.ctx, query, vars)
 	}
 	return err
+}
+
+// NewEnum creates a new *Enum
+func NewEnum(name, value string) *graphql.Enum {
+	return graphql.NewEnum(name, value)
 }

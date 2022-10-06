@@ -145,12 +145,19 @@ func (c *Client) oauth2Config() error {
 	}
 	c.conn.conf = conf
 
+	if err := loadAuthInfo(*c); err != nil {
+		return err
+	}
+
 	token, err := conf.Exchange(c.ctx, "",
 		oauth2.SetAuthURLParam("resource", c.creds.Resource),
 		oauth2.SetAuthURLParam("grant_type", "password"),
 		oauth2.SetAuthURLParam("username", c.creds.Username),
 		oauth2.SetAuthURLParam("password", c.creds.Password),
 	)
+	if err != nil {
+		return err
+	}
 	c.conn.token = token
 
 	httpClient := conf.Client(c.ctx, token)
@@ -159,8 +166,7 @@ func (c *Client) oauth2Config() error {
 	client := graphql.NewClient(c.conn.address(), httpClient)
 	c.conn.client = client
 	c.conn.rawClient = rawGraphql.NewClient(c.conn.address(), rawGraphql.WithHTTPClient(httpClient))
-
-	return err
+	return nil
 }
 
 // GetConfig returns a current OAuth2 Config

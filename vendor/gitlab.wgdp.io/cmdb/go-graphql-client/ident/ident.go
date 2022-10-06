@@ -50,6 +50,7 @@ func ParseMixedCaps(name string) Name {
 		}
 		w = i
 	}
+
 	return words
 }
 

@@ -1,5 +1,7 @@
 package graphql
 
+import "encoding/json"
+
 // Note: These custom types are meant to be used in queries for now.
 // But the plan is to switch to using native Go types (string, int, bool, time.Time, etc.).
 // See https://github.com/shurcooL/githubv4/issues/9 for details.
@@ -8,6 +10,27 @@ package graphql
 // is required for sending outbound queries. However, native Go types
 // can be used for unmarshaling. Once https://github.com/shurcooL/githubv4/issues/9
 // is resolved, native Go types can completely replace these.
+
+// Enum represents custom cmdbng enum graphql type
+type Enum struct {
+	name  string
+	value string
+}
+
+// String returns an Enum value
+func (e *Enum) MarshalJSON() ([]byte, error) {
+	return json.Marshal(e.value)
+}
+
+// Name returns an Enum type name
+func (e *Enum) Name() string {
+	return e.name
+}
+
+// Value returns an Enum value
+func (e *Enum) Value() string {
+	return e.value
+}
 
 type (
 	// Boolean represents true or false values.
@@ -49,3 +72,11 @@ func NewInt(v Int) *Int { return &v }
 
 // NewString is a helper to make a new *String.
 func NewString(v String) *String { return &v }
+
+// NewEnum is a helper to make a new *Enum with provided type name and value
+func NewEnum(name, value string) *Enum {
+	if name == "" || value == "" {
+		return nil
+	}
+	return &Enum{name, value}
+}

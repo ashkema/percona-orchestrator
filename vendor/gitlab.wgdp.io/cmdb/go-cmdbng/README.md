@@ -12,6 +12,9 @@
     - [Requests](#requests)
         - [Raw requests](#raw-requests)
         - [shurcool struct based queries](#shurcool-struct-based-queries)
+            - [queries](#queries)
+            - [mutations](#mutations)
+            - [enums](#enums)
     - [Subscriptions](#subscriptions)
         - [Parameters](#parameters)
         - [Example](#example)
@@ -244,16 +247,16 @@ fmt.Println(token.AccessToken)
 You can run a raw graphql requests with a `RawRequest` method
 
 ```go
-type Response map[string][]Application
 type Application struct {
     Name string
 }
+type Response map[string][]Application
 
-client := cmdbng.NewClient(context.Background())
+client := cmdbng.NewClient(context.TODO())
 
 response := make(Response)
-request := `application(limit:10) { name }`
-if err := client.RawRequest(request, &response); err != nil {
+request := `{application(limit:10) { name }}`
+if err := client.RawRequest(request, &response, nil); err != nil {
   panic(err)
 }
 fmt.Println(response)
@@ -262,6 +265,8 @@ fmt.Println(response)
 ### shurcool struct based queries
 
 See the upstream [documentation](https://github.com/shurcooL/graphql#simple-query).
+
+#### queries
 
 Example:
 
@@ -277,7 +282,8 @@ if err := client.Request(&q, nil); err != nil {
     panic(err)
 }
 ```
-Mutations
+
+#### mutations
 
 ```go
 var m struct {
@@ -298,6 +304,25 @@ err := client.Mutate(&m, variables)
 if err != nil {
 	// Handle error.
 }
+```
+
+#### enums
+
+See the enums list in the [Confluence](https://confluence.wargaming.net/display/GLMNT/%5BCMDB+NG%5D+ENUM+List)
+
+To create a new Enum call `cmdbng.NewEnum("ENUM_TYPE", "ENUM_VALUE")`
+```go
+    var data struct {
+		InsertServiceProvider struct {
+			Id int
+		} `graphql:"insert_service_provider_one(object: {name:$name, provider:$provider, cluster: $cluster, zone: $zone})"`
+	}
+	variables := map[string]interface{}{
+		"name":     graphql.String("test"),
+		"provider": cmdbng.NewEnum("service_provider_enum_enum", "ansible"),
+		"cluster":  graphql.String("test"),
+		"zone":     graphql.String("test"),
+	}
 ```
 
 ## Subscriptions
