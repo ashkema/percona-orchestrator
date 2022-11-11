@@ -2143,7 +2143,7 @@ func (this *HttpAPI) Problems(params martini.Params, r render.Render, req *http.
 		return
 	}
 
-        r.JSON(http.StatusOK, instances)
+	r.JSON(http.StatusOK, instances)
 }
 
 // Audit provides list of audit entries by given page number
