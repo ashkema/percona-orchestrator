@@ -1902,7 +1902,6 @@ func (this *HttpAPI) ClustersAliases(params martini.Params, r render.Render, req
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-
 	r.JSON(http.StatusOK, clusterAliases)
 }
 
@@ -2142,8 +2141,7 @@ func (this *HttpAPI) Problems(params martini.Params, r render.Render, req *http.
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-
-	r.JSON(http.StatusOK, instances)
+	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, instances))
 }
 
 // Audit provides list of audit entries by given page number
@@ -2608,15 +2606,15 @@ func (this *HttpAPI) AgentsStatuses(params martini.Params, r render.Render, req 
 		return
 	}
 	var agents []*agent.Agent
-
-	page, err := strconv.Atoi(req.URL.Query().Get("page"))
+	page, err := strconv.Atoi(params["page"])
+	//	page, err := strconv.Atoi(req.URL.Query().Get("page"))
 	if err != nil || page < 0 {
 		agents, err = agent.ReadAgents()
 		if err != nil {
 			Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 			return
 		}
-		r.JSON(http.StatusOK, agents)
+		r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, agents))
 		return
 	}
 	if hostname := req.URL.Query().Get("hostname"); hostname != "" {
@@ -2639,7 +2637,7 @@ func (this *HttpAPI) AgentsStatuses(params martini.Params, r render.Render, req 
 		return
 	}
 
-	r.JSON(http.StatusOK, agents)
+	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, agents))
 }
 
 // AgentsHosts provides list of agents hostnames
@@ -2653,8 +2651,7 @@ func (this *HttpAPI) AgentsHosts(params martini.Params, r render.Render, req *ht
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-
-	r.JSON(http.StatusOK, agentsHosts)
+	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, agentsHosts))
 }
 
 // Agent returns complete information of a given agent
@@ -2670,7 +2667,6 @@ func (this *HttpAPI) Agent(params martini.Params, r render.Render, req *http.Req
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-
 	r.JSON(http.StatusOK, agent)
 }
 
@@ -2687,7 +2683,6 @@ func (this *HttpAPI) AgentData(params martini.Params, r render.Render, req *http
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-
 	r.JSON(http.StatusOK, agent.Data)
 }
 
@@ -2712,7 +2707,6 @@ func (this *HttpAPI) UpdateAgent(params martini.Params, r render.Render, req *ht
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-
 	r.JSON(http.StatusOK, agent)
 }
 
@@ -2763,7 +2757,6 @@ func (this *HttpAPI) AgentUnmount(params martini.Params, r render.Render, req *h
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-
 	r.JSON(http.StatusOK, agent)
 }
 
@@ -2789,7 +2782,7 @@ func (this *HttpAPI) AgentMountLV(params martini.Params, r render.Render, req *h
 		return
 	}
 
-	r.JSON(http.StatusOK, agent)
+	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, agent))
 }
 
 // AgentCreateSnapshot instructs an agent to create a new snapshot. Agent's DIY implementation.
@@ -2814,7 +2807,7 @@ func (this *HttpAPI) AgentCreateSnapshot(params martini.Params, r render.Render,
 		return
 	}
 
-	r.JSON(http.StatusOK, agent)
+	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, agent))
 }
 
 // AgentRemoveLV instructs an agent to remove a logical volume
@@ -2839,7 +2832,7 @@ func (this *HttpAPI) AgentRemoveLV(params martini.Params, r render.Render, req *
 		return
 	}
 
-	r.JSON(http.StatusOK, agent)
+	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, agent))
 }
 
 // AgentMySQLStop stops MySQL service on agent
@@ -2864,7 +2857,7 @@ func (this *HttpAPI) AgentMySQLStop(params martini.Params, r render.Render, req 
 		return
 	}
 
-	r.JSON(http.StatusOK, agent)
+	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, agent))
 }
 
 // AgentMySQLStart starts MySQL service on agent
@@ -2889,7 +2882,7 @@ func (this *HttpAPI) AgentMySQLStart(params martini.Params, r render.Render, req
 		return
 	}
 
-	r.JSON(http.StatusOK, agent)
+	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, agent))
 }
 
 func (this *HttpAPI) AgentCustomCommand(params martini.Params, r render.Render, req *http.Request, user auth.User) {

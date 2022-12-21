@@ -2,9 +2,11 @@ package rbac
 
 import (
 	"fmt"
+
 	"log"
 	"net/http"
 
+	"github.com/openark/orchestrator/go/agent"
 	"github.com/openark/orchestrator/go/config"
 	"github.com/openark/orchestrator/go/inst"
 )
@@ -94,6 +96,16 @@ func (c *RBACApi) FilterData(req *http.Request, data interface{}) interface{} {
 		}
 		return ret
 	}
+	if arr, ok := data.([]*agent.Agent); ok {
+		log.Printf("[RBAC] FilterData([]*Agent{})")
+		ret := make([]*agent.Agent, 0)
+		for _, ci := range arr {
+			if c.isClusterVisible(groups, ci.Info.Hostname) {
+				ret = append(ret, ci)
+			}
+		}
+		return ret
+	}
 	if arr, ok := data.([]interface{}); ok {
 		log.Printf("[RBAC] FilterData([]interface{})")
 		return c.filterDataArray(arr, groups)
@@ -128,6 +140,12 @@ func (c *RBACApi) FilterData(req *http.Request, data interface{}) interface{} {
 		}
 	case *inst.ClusterPoolInstance:
 		if c.isClusterVisible(groups, data.(*inst.ClusterPoolInstance).ClusterName) {
+			return data
+		} else {
+			return nil
+		}
+	case agent.Agent:
+		if c.isClusterVisible(groups, data.(agent.Agent).Info.Hostname) {
 			return data
 		} else {
 			return nil
