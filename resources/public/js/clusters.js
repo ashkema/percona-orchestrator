@@ -8,7 +8,7 @@ $(document).ready(function() {
           problemInstances = [];
         }
         normalizeInstances(problemInstances, []);
-        displayClusters(clusters, replicationAnalysis, problemInstances);
+        displayClusters(clusters, replicationAnalysis);
       }, "json");
     }, "json");
   }, "json");
@@ -46,10 +46,6 @@ $(document).ready(function() {
       location.reload();
     });
 
-    var clustersProblems = {};
-    clusters.forEach(function(cluster) {
-      clustersProblems[cluster.ClusterName] = {};
-    });
 
     var clustersAnalysisProblems = {};
     replicationAnalysis.Details.forEach(function(analysisEntry) {
@@ -95,9 +91,6 @@ $(document).ready(function() {
         clustersProblems[clusterName][problemType] = 1;
       }
     }
-    problemInstances.forEach(function(instance) {
-      incrementClusterProblems(instance.ClusterName, instance.problem)
-    });
 
     clusters.forEach(function(cluster) {
       $("#clusters").append('<div xmlns="http://www.w3.org/1999/xhtml" class="popover instance right" data-cluster-name="' + cluster.ClusterName + '"><div class="arrow"></div><h3 class="popover-title"><div class="pull-left"><a href="' + appUrl('/web/cluster/' + cluster.ClusterName) + '"><span>' + cluster.ClusterName + '</span></a></div><div class="pull-right"></div>&nbsp;<br/>&nbsp;</h3><div class="popover-content"></div></div>');
@@ -166,9 +159,6 @@ $(document).ready(function() {
       var contentHtml = '' + '<div>Instances: <div class="pull-right"></div></div>';
       popoverElement.find(".popover-content").html(contentHtml);
       addInstancesBadge(cluster.ClusterName, cluster.CountInstances, "label-primary", "Total instances in cluster");
-      for (var problemType in clustersProblems[cluster.ClusterName]) {
-        addInstancesBadge(cluster.ClusterName, clustersProblems[cluster.ClusterName][problemType], errorMapping[problemType]["badge"], errorMapping[problemType]["description"]);
-      }
     });
 
     $("div.popover").popover();
