@@ -122,7 +122,7 @@ build_binary() {
       echo "GOOS=$os GOARCH=$arch $gobuild" | bash
     ;;
     'darwin')
-      echo "GOOS=darwin GOARCH=amd64 $gobuild" | bash
+      echo "GOOS=darwin GOARCH=$arch $gobuild" | bash
     ;;
   esac
   find $binary_artifact -type f || fail "Failed to generate orchestrator binary"
@@ -236,7 +236,7 @@ package_linux() {
     ls *.deb | while read f; do package_file=$(echo $f | sed -r -e "s/^(.*)_${VERSION_CORE}(.*)/\1${package_name_extra}-${VERSION_CORE}\2/g") ; mv $f $package_file ; done
   fi
 
-  debug "packeges:"
+  debug "packages:"
   for f in * ; do debug "- $f" ; done
 
   mv ./*.* $release_base_path/

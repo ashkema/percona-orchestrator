@@ -1,43 +1,26 @@
-# Requires Docker 17.09 or later (multi stage builds)
-#
-# Orchestrator will look for a configuration file at /etc/orchestrator.conf.json.
-# It will listen on port 3000.
-# If not present a minimal configuration will be generated using the following environment variables:
-#
-# Default variables which can be used are:
-#
-# ORC_TOPOLOGY_USER (default: orchestrator): username used by orchestrator to login to MySQL when polling/discovering
-# ORC_TOPOLOGY_PASSWORD (default: orchestrator):  password needed to login to MySQL when polling/discovering
-# ORC_DB_HOST (default: orchestrator):  orchestrator backend MySQL host
-# ORC_DB_PORT (default: 3306):  port used by orchestrator backend MySQL server
-# ORC_DB_NAME (default: orchestrator): database named used by orchestrator backend MySQL server
-# ORC_USER (default: orc_server_user): username used to login to orchestrator backend MySQL server
-# ORC_PASSWORD (default: orc_server_password): password used to login to orchestrator backend MySQL server
+FROM artifactory.wgdp.io/orchestrator/orchestrator-build/oraclelinuxbase:0.1
 
-FROM golang:1.25.1-alpine3.22 as build
+ARG ARTIFACTORY_TOKEN
+ARG ARTIFACTORY_USERNAME
+ARG REPOSITORY
+ARG TAG
 
-ENV GOPATH=/tmp/go
-
-RUN apk --no-cache add libcurl rsync gcc g++ build-base bash git
-
-RUN mkdir -p $GOPATH/src/github.com/openark/orchestrator
-WORKDIR $GOPATH/src/github.com/openark/orchestrator
+# Build orchestrator binary and packages
+RUN mkdir -p $GOPATH/src/github.com/github/orchestrator
+WORKDIR $GOPATH/src/github.com/github/orchestrator
 COPY . .
-RUN bash build.sh -b -P
-RUN rsync -av $(find /tmp/orchestrator-release -type d -name orchestrator -maxdepth 2)/ /
-RUN rsync -av $(find /tmp/orchestrator-release -type d -name orchestrator-client -maxdepth 2)/ /
+RUN bash build.sh -P
+RUN mkdir -p /orchestrator_build/build/bin/orchestrator
+RUN cp -r build/bin/orchestrator /orchestrator_build/build/bin/orchestrator
+RUN cp -r $(find /tmp/orchestrator-release -type d -name orchestrator -maxdepth 2)/ /orchestrator_build
+RUN cp -r $(find /tmp/orchestrator-release -type d -name orchestrator-cli -maxdepth 2)/ /orchestrator_build
+RUN cp -r $(find /tmp/orchestrator-release -type d -name orchestrator-client -maxdepth 2)/ /orchestrator_build
+RUN cp -r $(find /tmp/orchestrator-release -type f -name "orchestrator-*" -maxdepth 1) /orchestrator_build
 RUN cp conf/orchestrator-sample-sqlite.conf.json /etc/orchestrator.conf.json
+RUN cp conf/orchestrator-sample-sqlite.conf.json /orchestrator_build
 
-FROM alpine:3.20
+# Turn into tar so it can be uploaded to artifactory
+RUN tar cf /orchestrator_build:${TAG}.tar /orchestrator_build
 
-RUN apk --no-cache add bash curl jq
-
-EXPOSE 3000
-
-COPY --from=build /usr/local/orchestrator /usr/local/orchestrator
-COPY --from=build /usr/bin/orchestrator-client /usr/bin/orchestrator-client
-COPY --from=build /etc/orchestrator.conf.json /etc/orchestrator.conf.json
-
-WORKDIR /usr/local/orchestrator
-ADD docker/entrypoint.sh /entrypoint.sh
-CMD /entrypoint.sh
+# Push binaries to artifactory
+RUN curl -u${ARTIFACTORY_USERNAME}:${ARTIFACTORY_TOKEN} -T /orchestrator_build:${TAG}.tar https://${REPOSITORY}

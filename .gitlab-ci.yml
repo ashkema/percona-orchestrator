@@ -1,0 +1,48 @@
+---
+
+variables:
+  REGISTRY_USERNAME: ${JFROG_API_USER}
+  REGISTRY_TOKEN: ${JFROG_API_KEY}
+  REGISTRY_URL: "artifactory.wgdp.io"
+  REGISTRY_IMAGE: "orchestrator/orchestator-build"
+  REGISTRY_BUILDS: "orchestrator/releases"
+  LATEST_BUILD_DOCKERFILE_VERSION: "0.2"
+
+stages:
+  - build
+  - test
+
+.build:
+  image: docker
+  stage: build
+  services:
+    - docker:dind
+  script:
+    - echo "Building orchestrator for ${ARCHITECTURE}..."
+    - docker login ${REGISTRY_URL} -u ${REGISTRY_USERNAME} -p ${REGISTRY_TOKEN}
+    - docker buildx build --platform linux/${ARCHITECTURE} --build-arg ARTIFACTORY_USERNAME=${REGISTRY_USERNAME} --build-arg ARTIFACTORY_TOKEN=${REGISTRY_TOKEN} --build-arg REPOSITORY=${REGISTRY_URL}/artifactory/${REGISTRY_BUILDS}/${ARCHITECTURE}/ --build-arg TAG=${TAG} -t ${REGISTRY_IMAGE}:${LATEST_BUILD_DOCKERFILE_VERSION} -f ./Dockerfile .
+    - docker container prune -f
+
+build_amd64:
+  stage: build
+  extends: .build
+  only:
+    - tags
+  variables:
+    ARCHITECTURE: "amd64"
+    TAG: "$CI_COMMIT_TAG"
+
+build_arm64:
+  stage: build
+  extends: .build
+  only:
+    - tags
+  variables:
+    ARCHITECTURE: "arm64"
+    TAG: "$CI_COMMIT_TAG"
+
+test:
+  stage: test
+  script:
+    - echo "Running tests..."
+
