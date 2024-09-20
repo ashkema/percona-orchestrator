@@ -27,7 +27,8 @@ import (
 	"github.com/openark/orchestrator/go/inst"
 	"github.com/openark/orchestrator/go/os"
 	"github.com/openark/orchestrator/go/process"
-	"github.com/openark/orchestrator/go/raft"
+	orcraft "github.com/openark/orchestrator/go/raft"
+	"github.com/openark/orchestrator/go/rbac"
 )
 
 func getProxyAuthUser(req *http.Request) string {
@@ -92,6 +93,15 @@ func isAuthorizedForAction(req *http.Request, user auth.User) bool {
 		}
 	case "oauth":
 		{
+			authUserGroups := rbac.RBAC.GetUserGroupsByRequest(req, false)
+
+			for _, configPowerAuthUser := range config.Config.PowerAuthUsers {
+				for _, authUserGroup := range authUserGroups {
+					if configPowerAuthUser == "*" || configPowerAuthUser == authUserGroup {
+						return true
+					}
+				}
+			}
 			return false
 		}
 	default:
@@ -135,6 +145,14 @@ func getUserId(req *http.Request, user auth.User) string {
 	case "token":
 		{
 			return ""
+		}
+	case "oauth":
+		{
+			username, err := req.Cookie("username")
+			if err != nil {
+				return ""
+			}
+			return username.Value
 		}
 	default:
 		{

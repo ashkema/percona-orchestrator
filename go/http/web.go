@@ -21,8 +21,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/pprof"
+	"net/url"
 	"strconv"
+	"strings"
 	"text/template"
+	"time"
+	"context"
+	"encoding/json"
+	"io/ioutil"
+	"log"
+	"encoding/base64"
+
+	"golang.org/x/oauth2"
 
 	"github.com/openark/orchestrator/go/rbac"
 
@@ -35,6 +45,21 @@ import (
 	"github.com/openark/orchestrator/go/config"
 	"github.com/openark/orchestrator/go/inst"
 )
+
+// var (
+//     // OAuth2 configuration values
+//     oauth2Config = &oauth2.Config{
+//     ClientID:     config.Config.OAUTHCLientID,
+//     ClientSecret: config.Config.OAUTHClientSecret,
+//     Endpoint: oauth2.Endpoint{
+// 		AuthURL:  config.Config.OAUTHAuthURL,
+// 		TokenURL: config.Config.OAUTHTokenURL,
+//     },
+//     RedirectURL:  config.Config.OAUTHRedirectURL,
+//     Scopes:       config.Config.OAUTHScopes,
+//     }
+// )
+
 
 // HttpWeb is the web requests server, mapping each request to a web page
 type HttpWeb struct {
@@ -64,13 +89,196 @@ func (this *HttpWeb) AccessToken(params martini.Params, r render.Render, req *ht
 }
 
 func (this *HttpWeb) Index(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	// Oauth2
+	if !checkForToken(r, req){
+		return
+	}
+
 	// Redirect index so that all web URLs begin with "/web/".
 	// We also redirect /web/ to /web/clusters so that
 	// the Clusters page has a single canonical URL.
-	r.Redirect(this.URLPrefix + "/web/clusters")
+	r.Redirect(this.URLPrefix + "/web/clusters", http.StatusPermanentRedirect)
+}
+
+func (this *HttpWeb) HandleCallback(w http.ResponseWriter, req *http.Request) {
+	// Oauth2
+	code := req.URL.Query().Get("code")
+
+	oauth2Config := &oauth2.Config{
+		ClientID:     config.Config.OAUTHCLientID,
+		ClientSecret: config.Config.OAUTHClientSecret,
+		Endpoint: oauth2.Endpoint{
+			AuthURL:  config.Config.OAUTHAuthURL,
+			TokenURL: config.Config.OAUTHTokenURL,
+		},
+		RedirectURL:  config.Config.OAUTHRedirectURL,
+		Scopes:       config.Config.OAUTHScopes,
+	}
+
+	token, err := oauth2Config.Exchange(context.Background(), code)
+	if err != nil {
+		log.Fatalf("Failed to exchange token: %s", err.Error())
+		return
+	}
+
+	// Serialize token into json
+	tokenJSON, err := json.Marshal(token)
+	if err != nil {
+		http.Error(w, "Failed to serialize token: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	username := readUsernameFromToken(token)
+
+	usernameCookie := &http.Cookie{
+		Name:     "username",
+		Value:    username,
+		Path:     "/",
+		Expires:  time.Now().Add(24 * time.Hour),
+	}
+	http.SetCookie(w, usernameCookie)
+
+	// We have the access token
+	// Save it in cookies
+	tokenCookie := &http.Cookie{
+		Name:     "token",
+		Value:    url.QueryEscape(string(tokenJSON)),
+		Path:     "/",
+		Expires:  time.Now().Add(24 * time.Hour),
+	}
+	http.SetCookie(w, tokenCookie)
+
+	client := oauth2Config.Client(context.Background(), token)
+
+	resp, err := client.Get(strings.TrimSuffix(config.Config.OAUTHAuthURL, "authorize/") + "userinfo/")
+    if err != nil {
+		// Token expired for user, or maybe hack attack?
+		url := config.Config.OAUTHRedirectURL
+		http.Redirect(w, req, url, http.StatusTemporaryRedirect)
+		return
+    }
+
+	defer resp.Body.Close()
+
+	body, err := ioutil.ReadAll(resp.Body)
+    if err != nil {
+      log.Fatalf("Failed to read response body: %v", err)
+	  return
+    }
+
+	var userInfo map[string]interface{}
+    if err := json.Unmarshal(body, &userInfo); err != nil {
+      log.Fatalf("Failed to unmarshal user info: %v", err)
+	  return
+    }
+
+	// Take user groups and make them a string
+	userGroups := fmt.Sprintf("%v" ,userInfo["groups"])
+
+	// Place them in a cookie
+	groupsCookie := &http.Cookie{
+		Name:    "X-Forwarded-Groups",
+		Value:   userGroups,
+		Path:    "/",
+		Expires: time.Now().Add(24 * time.Hour),
+	}
+	http.SetCookie(w, groupsCookie)
+
+	// Redirect index so that all web URLs begin with "/web/".
+	// We also redirect /web/ to /web/clusters so that
+	// the Clusters page has a single canonical URL.
+	http.Redirect(w, req, this.URLPrefix + "/web/clusters", http.StatusTemporaryRedirect)
+}
+
+func checkForToken(r render.Render, req *http.Request) bool {
+	oauth2Config := &oauth2.Config{
+		ClientID:     config.Config.OAUTHCLientID,
+		ClientSecret: config.Config.OAUTHClientSecret,
+		Endpoint: oauth2.Endpoint{
+			AuthURL:  config.Config.OAUTHAuthURL,
+			TokenURL: config.Config.OAUTHTokenURL,
+		},
+		RedirectURL:  config.Config.OAUTHRedirectURL,
+		Scopes:       config.Config.OAUTHScopes,
+	}
+
+	tokenCookie, errToken := req.Cookie("token")
+	groups := rbac.RBAC.(req, false)
+	_, errUsername := req.Cookie("username")
+
+	// We don't have the token or the groups
+	if errToken != nil || len(groups) == 0 || errUsername != nil {
+		url := oauth2Config.AuthCodeURL("state", oauth2.AccessTypeOffline)
+		r.Redirect(url)
+		return false
+	}
+
+	// Deserialize token from json
+	var token oauth2.Token
+	escapedToken, queryEscapeErr := url.QueryUnescape(tokenCookie.Value)
+	if queryEscapeErr != nil {
+		url := oauth2Config.AuthCodeURL("state", oauth2.AccessTypeOffline)
+		r.Redirect(url)
+		return false
+	}
+	err := json.Unmarshal([]byte(escapedToken), &token)
+	if err != nil {
+		url := oauth2Config.AuthCodeURL("state", oauth2.AccessTypeOffline)
+		r.Redirect(url)
+		return false
+	}
+
+	client := oauth2Config.Client(context.Background(), &token)
+
+	_, err = client.Get(strings.TrimSuffix(config.Config.OAUTHAuthURL, "authorize/") + "userinfo/")
+    if err != nil {
+		url := oauth2Config.AuthCodeURL("state", oauth2.AccessTypeOffline)
+		r.Redirect(url)
+		return false
+    }
+
+	return true
+}
+
+func readUsernameFromToken(token *oauth2.Token) string {
+	// Take jwt token payload
+	tokenToDecode := strings.Split(token.AccessToken, ".")[1]
+
+	// Add necessary base64 padding
+	padAmount := (4 - (len(tokenToDecode)%4)) % 4
+	for i := 0; i < padAmount; i++ {
+	  tokenToDecode += "="
+	}
+
+	// Decode base64 jwt token payload
+	tokenDecodedBytes, err := base64.URLEncoding.DecodeString(tokenToDecode)
+	if err != nil {
+	  // Couldn't parse the jwt token
+	  return ""
+	}
+	// Make bytes into string
+	tokenDecoded := string(tokenDecodedBytes)
+
+	var jwtJson map[string]interface{}
+
+	// Read jwt payload into map
+	err = json.Unmarshal([]byte(tokenDecoded), &jwtJson)
+	if err != nil {
+	  // Couldn't read json into map
+	  return ""
+	}
+
+	if username, ok := jwtJson["username"].(string); ok {
+		return username
+	}
+	return ""
 }
 
 func (this *HttpWeb) Clusters(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	r.HTML(200, "templates/clusters", map[string]interface{}{
 		"agentsHttpActive":              config.Config.ServeAgentsHttp,
 		"title":                         "clusters",
@@ -84,6 +292,10 @@ func (this *HttpWeb) Clusters(params martini.Params, r render.Render, req *http.
 }
 
 func (this *HttpWeb) ClustersAnalysis(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	r.HTML(200, "templates/clusters_analysis", map[string]interface{}{
 		"agentsHttpActive":              config.Config.ServeAgentsHttp,
 		"title":                         "clusters",
@@ -97,6 +309,10 @@ func (this *HttpWeb) ClustersAnalysis(params martini.Params, r render.Render, re
 }
 
 func (this *HttpWeb) Cluster(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	clusterName, _ := figureClusterName(params["clusterName"])
 
 	r.HTML(200, "templates/cluster", map[string]interface{}{
@@ -116,6 +332,10 @@ func (this *HttpWeb) Cluster(params martini.Params, r render.Render, req *http.R
 }
 
 func (this *HttpWeb) ClusterByAlias(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	clusterName, err := inst.GetClusterByAlias(params["clusterAlias"])
 	// Willing to accept the case of multiple clusters; we just present one
 	if clusterName == "" && err != nil {
@@ -128,6 +348,10 @@ func (this *HttpWeb) ClusterByAlias(params martini.Params, r render.Render, req 
 }
 
 func (this *HttpWeb) ClusterByInstance(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
 	if err != nil {
 		r.JSON(200, &APIResponse{Code: ERROR, Message: err.Error()})
@@ -150,6 +374,10 @@ func (this *HttpWeb) ClusterByInstance(params martini.Params, r render.Render, r
 }
 
 func (this *HttpWeb) ClusterPools(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	clusterName, _ := figureClusterName(params["clusterName"])
 	r.HTML(200, "templates/cluster_pools", map[string]interface{}{
 		"agentsHttpActive":              config.Config.ServeAgentsHttp,
@@ -168,6 +396,10 @@ func (this *HttpWeb) ClusterPools(params martini.Params, r render.Render, req *h
 }
 
 func (this *HttpWeb) Search(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	searchString := params["searchString"]
 	if searchString == "" {
 		searchString = req.URL.Query().Get("s")
@@ -186,6 +418,9 @@ func (this *HttpWeb) Search(params martini.Params, r render.Render, req *http.Re
 }
 
 func (this *HttpWeb) Discover(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
 
 	r.HTML(200, "templates/discover", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
@@ -199,6 +434,10 @@ func (this *HttpWeb) Discover(params martini.Params, r render.Render, req *http.
 }
 
 func (this *HttpWeb) Audit(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	page, err := strconv.Atoi(params["page"])
 	if err != nil {
 		page = 0
@@ -219,6 +458,10 @@ func (this *HttpWeb) Audit(params martini.Params, r render.Render, req *http.Req
 }
 
 func (this *HttpWeb) AuditRecovery(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	page, err := strconv.Atoi(params["page"])
 	if err != nil {
 		page = 0
@@ -248,6 +491,10 @@ func (this *HttpWeb) AuditRecovery(params martini.Params, r render.Render, req *
 }
 
 func (this *HttpWeb) AuditFailureDetection(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	page, err := strconv.Atoi(params["page"])
 	if err != nil {
 		page = 0
@@ -273,6 +520,10 @@ func (this *HttpWeb) AuditFailureDetection(params martini.Params, r render.Rende
 }
 
 func (this *HttpWeb) Agents(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	r.HTML(200, "templates/agents", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
 		"title":               "agents",
@@ -285,6 +536,10 @@ func (this *HttpWeb) Agents(params martini.Params, r render.Render, req *http.Re
 }
 
 func (this *HttpWeb) Agent(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	r.HTML(200, "templates/agent", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
 		"title":               "agent",
@@ -298,6 +553,10 @@ func (this *HttpWeb) Agent(params martini.Params, r render.Render, req *http.Req
 }
 
 func (this *HttpWeb) AgentSeedDetails(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	r.HTML(200, "templates/agent_seed_details", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
 		"title":               "agent seed details",
@@ -311,6 +570,10 @@ func (this *HttpWeb) AgentSeedDetails(params martini.Params, r render.Render, re
 }
 
 func (this *HttpWeb) Seeds(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
+
 	r.HTML(200, "templates/seeds", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
 		"title":               "seeds",
@@ -323,6 +586,9 @@ func (this *HttpWeb) Seeds(params martini.Params, r render.Render, req *http.Req
 }
 
 func (this *HttpWeb) Home(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
 
 	r.HTML(200, "templates/home", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
@@ -336,6 +602,9 @@ func (this *HttpWeb) Home(params martini.Params, r render.Render, req *http.Requ
 }
 
 func (this *HttpWeb) About(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
 
 	r.HTML(200, "templates/about", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
@@ -349,6 +618,9 @@ func (this *HttpWeb) About(params martini.Params, r render.Render, req *http.Req
 }
 
 func (this *HttpWeb) KeepCalm(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
 
 	r.HTML(200, "templates/keep-calm", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
@@ -362,6 +634,9 @@ func (this *HttpWeb) KeepCalm(params martini.Params, r render.Render, req *http.
 }
 
 func (this *HttpWeb) FAQ(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
 
 	r.HTML(200, "templates/faq", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
@@ -375,6 +650,9 @@ func (this *HttpWeb) FAQ(params martini.Params, r render.Render, req *http.Reque
 }
 
 func (this *HttpWeb) Status(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+	if !checkForToken(r, req){
+		return
+	}
 
 	r.HTML(200, "templates/status", map[string]interface{}{
 		"agentsHttpActive":    config.Config.ServeAgentsHttp,
@@ -405,6 +683,7 @@ func (this *HttpWeb) RegisterRequests(m *martini.ClassicMartini) {
 	this.registerWebRequest(m, "access-token", this.AccessToken)
 	this.registerWebRequest(m, "", this.Index)
 	this.registerWebRequest(m, "/", this.Index)
+	this.registerWebRequest(m, "oauth_callback", this.HandleCallback)
 	this.registerWebRequest(m, "home", this.About)
 	this.registerWebRequest(m, "about", this.About)
 	this.registerWebRequest(m, "keep-calm", this.KeepCalm)

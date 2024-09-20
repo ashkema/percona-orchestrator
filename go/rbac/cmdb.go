@@ -169,17 +169,45 @@ func keyHostname(hostname string) string {
 	return strings.Join([]string{"host", hostname}, "_")
 }
 
-func (c *RBACApi) getUserGroupsByRequest(req *http.Request) []string {
-	for _, user := range req.Header[config.Config.RBACAuthHeader] {
-		return c.GetGroupsByUser(user)
+func (c *RBACApi) GetUserGroupsByRequest(req *http.Request, forFrontendDisplay bool) []string {
+	// Check if we already have groups, no need to contact CMDB
+	if (config.Config.UseCAPGroups){
+		// Take groups from cookie
+		groupsCookie, err := req.Cookie("X-Forwarded-Groups")
+		if err != nil {
+			return []string{}
+		}
+
+		groups := strings.Split(strings.Trim(groupsCookie.Value, "[]"), " ")
+		var groupsFormated []string
+
+		// Remove ownermember- prefix if present
+		for _, group := range groups {
+			if forFrontendDisplay {
+				if strings.HasPrefix(group, "ownermember-") {
+					groupsFormated = append(groupsFormated, strings.TrimPrefix(group, "ownermember-"))
+				}
+			} else {
+				groupsFormated = append(groupsFormated, strings.TrimPrefix(group, "ownermember-"))
+			}
+		}
+
+		return groupsFormated
+	} else {
+		user, err := req.Cookie("username")
+		if err != nil {
+			return []string{}
+		}
+		return c.GetGroupsByUser(user.Value)
 	}
+
 	return []string{}
 }
 
 func (c *RBACApi) canViewAny(req *http.Request) bool {
-	log.Printf("[RBAC] canViewAny? %v vs %v", config.Config.RBACRWGroups, c.getUserGroupsByRequest(req))
+	log.Printf("[RBAC] canViewAny? %v vs %v", config.Config.RBACRWGroups, c.GetUserGroupsByRequest(req, false))
 	for _, g := range config.Config.RBACRWGroups {
-		for _, g1 := range c.getUserGroupsByRequest(req) {
+		for _, g1 := range c.GetUserGroupsByRequest(req, false) {
 			if g == g1 {
 				return true
 			}

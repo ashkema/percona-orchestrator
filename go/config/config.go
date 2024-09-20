@@ -292,6 +292,13 @@ type Configuration struct {
 	RBACCMDBConfig                             map[string]string
 	RBACAuthHeader                             string
 	RBACRWGroups                               []string
+	UseCAPGroups                               bool
+	OAUTHCLientID                              string
+	OAUTHClientSecret                          string
+	OAUTHAuthURL                               string
+	OAUTHTokenURL                              string
+	OAUTHRedirectURL                           string
+	OAUTHScopes                                []string
 }
 
 // ToJSONString will marshal this configuration as JSON
@@ -484,7 +491,14 @@ func newConfiguration() *Configuration {
 			"Resource": "rbac.wgprod.net",
 			"Address":  "https://rbac.wgprod.net/v1/graphql",
 		},
-		RBACRWGroups: []string{"dba"},
+		RBACRWGroups:      []string{"dba"},
+		UseCAPGroups:      false,
+		OAUTHCLientID:     "",
+		OAUTHClientSecret: "",
+		OAUTHAuthURL:      "",
+		OAUTHTokenURL:     "",
+		OAUTHRedirectURL:  "",
+		OAUTHScopes:       []string{},
 	}
 }
 

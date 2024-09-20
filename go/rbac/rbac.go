@@ -7,24 +7,24 @@ import (
 	"net/http"
 
 	"github.com/openark/orchestrator/go/agent"
-	"github.com/openark/orchestrator/go/config"
 	"github.com/openark/orchestrator/go/inst"
 )
 
 var RBAC = NewRBAC()
 
 func (c *RBACApi) GetUser(req *http.Request) string {
-	for _, user := range req.Header[config.Config.RBACAuthHeader] {
-		return fmt.Sprintf("%s %v", user, c.getUserGroupsByRequest(req))
+	user, err := req.Cookie("username")
+	if err != nil {
+		return ""
 	}
-	return ""
+	return fmt.Sprintf("%s %v", user.Value, c.GetUserGroupsByRequest(req, true))
 }
 
 func (c *RBACApi) IsClusterVisible(req *http.Request, cluster string) bool {
 	if c.canViewAny(req) {
 		return true
 	}
-	for _, g := range c.getUserGroupsByRequest(req) {
+	for _, g := range c.GetUserGroupsByRequest(req, false) {
 		for _, g1 := range c.GetGroupsByHosts(cluster) {
 			if g == g1 {
 				return true
@@ -52,7 +52,7 @@ func (c *RBACApi) FilterData(req *http.Request, data interface{}) interface{} {
 		log.Printf("[RBAC] canViewAny == ok\n")
 		return data
 	}
-	groups := c.getUserGroupsByRequest(req)
+	groups := c.GetUserGroupsByRequest(req, false)
 	if len(groups) == 0 {
 		return false
 	}

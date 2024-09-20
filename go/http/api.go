@@ -1917,6 +1917,18 @@ func (this *HttpAPI) ClustersInfo(params martini.Params, r render.Render, req *h
 	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, clustersInfo))
 }
 
+// For bot
+func (this *HttpAPI) ClustersInfo2(params martini.Params, r render.Render, req *http.Request) {
+	clustersInfo, err := inst.ReadClustersInfo("")
+
+	if err != nil {
+		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
+		return
+	}
+
+	r.JSON(http.StatusOK, clustersInfo)
+}
+
 // Tags lists existing tags for a given instance
 func (this *HttpAPI) Tags(params martini.Params, r render.Render, req *http.Request) {
 	instanceKey, err := this.getInstanceKey(params["host"], params["port"])
@@ -2142,6 +2154,18 @@ func (this *HttpAPI) Problems(params martini.Params, r render.Render, req *http.
 		return
 	}
 	r.JSON(http.StatusOK, rbac.RBAC.FilterData(req, instances))
+}
+
+// For bot
+func (this *HttpAPI) Problems2(params martini.Params, r render.Render, req *http.Request) {
+	clusterName := params["clusterName"]
+	instances, err := inst.ReadProblemInstances(clusterName)
+
+	if err != nil {
+		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
+		return
+	}
+        r.JSON(http.StatusOK, instances)
 }
 
 // Audit provides list of audit entries by given page number
@@ -4125,6 +4149,7 @@ func (this *HttpAPI) RegisterRequests(m *martini.ClassicMartini) {
 	this.registerAPIRequest(m, "clusters", this.Clusters)
 	this.registerAPIRequest(m, "clusters-aliases", this.ClustersAliases)
 	this.registerAPIRequest(m, "clusters-info", this.ClustersInfo)
+	this.registerAPIRequest(m, "clusters-info2", this.ClustersInfo2)
 
 	this.registerAPIRequest(m, "masters", this.Masters)
 	this.registerAPIRequest(m, "master/:clusterHint", this.ClusterMaster)
@@ -4226,6 +4251,7 @@ func (this *HttpAPI) RegisterRequests(m *martini.ClassicMartini) {
 
 	// General
 	this.registerAPIRequest(m, "problems", this.Problems)
+	this.registerAPIRequest(m, "problems2", this.Problems2)
 	this.registerAPIRequest(m, "problems/:clusterName", this.Problems)
 	this.registerAPIRequest(m, "audit", this.Audit)
 	this.registerAPIRequest(m, "audit/:page", this.Audit)
