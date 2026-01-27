@@ -19,10 +19,10 @@ import (
 	"github.com/go-martini/martini"
 	"github.com/martini-contrib/render"
 	"github.com/openark/golib/log"
+	"github.com/openark/orchestrator/go/config"
+	"github.com/openark/orchestrator/go/db"
+	"github.com/openark/orchestrator/go/inst"
 
-	"github.com/github/orchestrator/go/config"
-	"github.com/github/orchestrator/go/db"
-	"github.com/github/orchestrator/go/inst"
 	mysqldrv "github.com/go-sql-driver/mysql"
 	"github.com/openark/golib/sqlutils"
 	"github.com/ory/dockertest"

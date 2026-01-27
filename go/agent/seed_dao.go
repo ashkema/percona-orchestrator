@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/github/orchestrator/go/db"
 	"github.com/openark/golib/log"
 	"github.com/openark/golib/sqlutils"
+	"github.com/openark/orchestrator/go/db"
 )
 
 // registerSeedEntry registers a new seed operation entry, returning seed with it's unique id

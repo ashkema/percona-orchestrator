@@ -2,10 +2,11 @@ package rbac
 
 import (
 	"fmt"
-	"github.com/github/orchestrator/go/config"
-	"github.com/github/orchestrator/go/inst"
 	"log"
 	"net/http"
+
+	"github.com/openark/orchestrator/go/config"
+	"github.com/openark/orchestrator/go/inst"
 )
 
 var RBAC = NewRBAC()

@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/github/orchestrator/go/config"
-	"github.com/github/orchestrator/go/inst"
 	"github.com/openark/golib/log"
 	"github.com/openark/golib/sqlutils"
+	"github.com/openark/orchestrator/go/config"
+	"github.com/openark/orchestrator/go/inst"
 )
 
 var SeededAgents chan *Agent = make(chan *Agent)
@@ -892,7 +892,7 @@ func (s *Seed) processRunning(wg *sync.WaitGroup) {
 			s.updateSeed(targetAgent, "")
 		}
 		if slave.ReplicationThreadsExist() && !slave.ReplicationThreadsStopped() {
-			slave, err = inst.StopSlave(slaveInstanceKey)
+			slave, err = inst.StopReplication(slaveInstanceKey)
 			if err != nil {
 				log.Errore(err)
 				s.Status = Error
@@ -900,7 +900,7 @@ func (s *Seed) processRunning(wg *sync.WaitGroup) {
 				return
 			}
 		}
-		slave, err = inst.ResetSlave(slaveInstanceKey)
+		slave, err = inst.ResetReplication(slaveInstanceKey)
 		if err != nil {
 			log.Errore(err)
 			s.Status = Error
@@ -940,14 +940,14 @@ func (s *Seed) processRunning(wg *sync.WaitGroup) {
 			return
 		}
 		s.updateSeedState(targetAgent.Info.Hostname, "Executed CHANGE MASTER TO binlog position")
-		replicationUser, replicationPassword, err := inst.ReadReplicationCredentials(slaveInstanceKey)
+		creds, err := inst.ReadReplicationCredentials(slaveInstanceKey)
 		if err != nil {
 			log.Errore(err)
 			s.Status = Error
 			s.updateSeed(targetAgent, fmt.Sprintf("Error getting replication credentials: %+v", err))
 			return
 		}
-		slave, err = inst.ChangeMasterCredentials(slaveInstanceKey, replicationUser, replicationPassword)
+		slave, err = inst.ChangeMasterCredentials(slaveInstanceKey, creds)
 		if err != nil {
 			log.Errore(err)
 			s.Status = Error
@@ -963,7 +963,7 @@ func (s *Seed) processRunning(wg *sync.WaitGroup) {
 				return
 			}
 		}
-		slave, err = inst.StartSlave(slaveInstanceKey)
+		slave, err = inst.StartReplication(slaveInstanceKey)
 		if err != nil {
 			log.Errore(err)
 			s.Status = Error

@@ -2602,7 +2602,7 @@ func (this *HttpAPI) SeedsStatuses(params martini.Params, r render.Render, req *
 }
 
 // Agents provides complete list of registered agents (See https://github.com/github/orchestrator-agent)
-func (this *HttpAPI) Agents(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+func (this *HttpAPI) AgentsStatuses(params martini.Params, r render.Render, req *http.Request, user auth.User) {
 	if !config.Config.ServeAgentsHttp {
 		Respond(r, &APIResponse{Code: ERROR, Message: "Agents not served"})
 		return

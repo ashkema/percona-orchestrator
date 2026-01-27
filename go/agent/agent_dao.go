@@ -37,7 +37,7 @@ import (
 // NOTE: httpMethodFunc/httpClient/http helpers are already defined in agent_http.go
 // type httpMethodFunc func(uri string) (resp *http.Response, err error)
 
-var SeededAgents chan *Agent = make(chan *Agent)
+//var SeededAgents chan *Agent = make(chan *Agent)
 
 // NOTE: httpClient/httpClientMutex already defined in agent_http.go
 // var httpClient *http.Client

@@ -127,13 +127,13 @@ var ToAgentStatus = map[string]AgentStatus{
 var AgentStatuses = []AgentStatus{Active, Inactive}
 
 // AuditAgentOperation creates and writes a new audit entry by given agent
-// func auditAgentOperation(auditType string, agent *Agent, message string) error {
-// 	instanceKey := &inst.InstanceKey{}
-// 	if agent != nil {
-// 		instanceKey = &inst.InstanceKey{Hostname: agent.Info.Hostname, Port: agent.Info.MySQLPort}
-// 	}
-// 	return inst.AuditOperation(auditType, instanceKey, message)
-// }
+func auditAgentOperation(auditType string, agent *Agent, message string) error {
+	instanceKey := &inst.InstanceKey{}
+	if agent != nil {
+		instanceKey = &inst.InstanceKey{Hostname: agent.Info.Hostname, Port: agent.Info.MySQLPort}
+	}
+	return inst.AuditOperation(auditType, instanceKey, message)
+}
 
 // RegisterAgent registers a new agent
 func RegisterAgent(agentInfo *Info) (string, error) {
