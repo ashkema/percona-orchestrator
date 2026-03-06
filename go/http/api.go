@@ -2165,7 +2165,7 @@ func (this *HttpAPI) Problems2(params martini.Params, r render.Render, req *http
 		Respond(r, &APIResponse{Code: ERROR, Message: fmt.Sprintf("%+v", err)})
 		return
 	}
-        r.JSON(http.StatusOK, instances)
+	r.JSON(http.StatusOK, instances)
 }
 
 // Audit provides list of audit entries by given page number
@@ -2581,8 +2581,7 @@ func (this *HttpAPI) WriteBufferMetricsAggregated(params martini.Params, r rende
 	r.JSON(http.StatusOK, aggregated)
 }
 
-// Agents provides complete list of registered agents (See https://github.com/openark/orchestrator-agent)
-func (this *HttpAPI) Agents(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+func (this *HttpAPI) AgentsStatuses(params martini.Params, r render.Render, req *http.Request, user auth.User) {
 	if !isAuthorizedForAction(req, user) {
 		Respond(r, &APIResponse{Code: ERROR, Message: "Unauthorized"})
 		return
@@ -2624,7 +2623,7 @@ func (this *HttpAPI) SeedsStatuses(params martini.Params, r render.Render, req *
 }
 
 // Agents provides complete list of registered agents (See https://github.com/github/orchestrator-agent)
-func (this *HttpAPI) AgentsStatuses(params martini.Params, r render.Render, req *http.Request, user auth.User) {
+func (this *HttpAPI) Agents(params martini.Params, r render.Render, req *http.Request, user auth.User) {
 	if !config.Config.ServeAgentsHttp {
 		Respond(r, &APIResponse{Code: ERROR, Message: "Agents not served"})
 		return
