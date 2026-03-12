@@ -316,7 +316,7 @@ func NewSeed(seedMethodName string, targetAgent *Agent, sourceAgent *Agent) (int
 		return 0, log.Errorf("Binlog is not enabled on MySQL source agent host %s", sourceAgent.Info.Hostname)
 	}
 	if sourceInstance.IsReplica() {
-		if !sourceInstance.LogSlaveUpdatesEnabled {
+		if !sourceInstance.LogReplicationUpdatesEnabled {
 			return 0, log.Errorf("log-slave-updates is not enabled on MySQL source agent host %s, but the host is a replica", sourceAgent.Info.Hostname)
 		}
 	}
